@@ -22,3 +22,5 @@ wang test tests/Fixture.test.wang
 ## 资源
 - `src/resources/manifest.json`、`src/resources/default-fsm.json`；`src/Resources.wang`：`ManifestJson`、`ValidateManifest`、`ValidateDefaults`
 - 测试夹具单独放在 `tests/resources/sample-fsm.json`。
+
+所有修改通过 Machine 自有实例方法执行；按状态精确性、事件精确性、Int32 优先级、声明顺序逐层比较，无权重加法溢出。无效 Start/Send 不修改状态或日志；不允许空事件或名为 * 的状态。

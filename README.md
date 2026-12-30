@@ -2,7 +2,7 @@
 
 English | [简体中文](README-CN.md)
 
-Deterministic finite state machine for Wang: explicit states, guarded transitions, priorities, wildcard state/event matching and an audit log. Pure Wang, no dependencies.
+Deterministic finite state machine for Wang: explicit states, guarded transitions, priorities, wildcard state/event matching and an audit log. Pure Wang machine; resource validators use the exact WangJson lock.
 
 ## Features
 - `New`, `AddState(name, onEnter, onExit)`, `AddTransition(from, event, to, guard, action, priority)`
@@ -22,3 +22,5 @@ wang test tests/Fixture.test.wang
 ## Resources
 - `src/resources/manifest.json`, `src/resources/default-fsm.json`; `src/Resources.wang`: `ManifestJson`, `ValidateManifest`, `ValidateDefaults`
 - Test fixture lives separately in `tests/resources/sample-fsm.json`.
+
+All state-mutating operations are owning Machine receiver methods. Exact state outranks wildcard state, then exact event, then signed Int32 priority; ties keep declaration order, no score arithmetic or overflow. Invalid Start and Send do not modify machine/log; empty event and literal "*" state are not admitted.

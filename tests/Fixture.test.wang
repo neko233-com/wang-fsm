@@ -1,16 +1,16 @@
-import io;
-import "../src/lib.wang" as fsm;
-import "../src/Resources.wang" as res;
+import FileSystem;
+import "../src/Lib.wang" as Fsm;
+import "../src/Resources.wang" as Resources;
 
 @Test
-fn loads_test_resource_configuration(){
-    let raw: string = io.read_all("tests/resources/sample-fsm.json");
-    Assert(res.ValidateDefaults(raw).Ok);
-    let m = fsm.New();
-    fsm.AddState(m, "idle", "", "");
-    fsm.AddState(m, "run", "", "");
-    fsm.AddTransition(m, "idle", "go", "run", "", "", 0);
-    Assert(fsm.Start(m, "idle"));
-    Assert(fsm.Send(m, "go"));
+fn LoadsTestResourceConfiguration(){
+    const raw: string = FileSystem.read_text("tests/resources/sample-Fsm.json");
+    Assert(Resources.ValidateDefaults(raw).Ok);
+    const m = Fsm.New();
+    m.AddState("idle", "", "");
+    m.AddState("run", "", "");
+    m.AddTransition("idle", "go", "run", "", "", 0);
+    Assert(m.Start("idle"));
+    Assert(m.Send("go"));
     AssertEq(m.Current, "run");
 }

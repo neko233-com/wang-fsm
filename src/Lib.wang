@@ -1,0 +1,197 @@
+// wang-fsm — deterministic finite state machine with guards, priorities, wildcards and an audit log.
+
+pub class StateDef {
+    Name: string;
+    OnEnter: string;
+    OnExit: string;
+}
+
+pub class TransitionDef {
+    From: string;
+    Event: string;
+    To: string;
+    Guard: string;
+    Action: string;
+    Priority: int32;
+}
+
+pub class Machine {
+    States: List<StateDef>;
+    Transitions: List<TransitionDef>;
+    Guards: List<KV>;
+    Current: string;
+    Previous: string;
+    TransitionCount: int64;
+    Log: List<string>;
+
+    pub fn AddState(name: string, onEnter: string, onExit: string) -> bool {
+        if (name == "" || name == "*" || self.HasState(name)) { return false; }
+        self.States.Push(new StateDef { Name: name, OnEnter: onEnter, OnExit: onExit });
+        return true;
+    }
+
+    pub fn HasState(name: string) -> bool {
+        var i: int32 = 0;
+        while (i < self.States.Len()) {
+            if (self.States.Get(i).Name == name) { return true; }
+            i += 1;
+        }
+        return false;
+    }
+
+    fn FindState(name: string) -> int32 {
+        var i: int32 = 0;
+        while (i < self.States.Len()) {
+            if (self.States.Get(i).Name == name) { return i; }
+            i += 1;
+        }
+        return -1;
+    }
+
+    pub fn AddTransition(from: string, event: string, to: string, guard: string, action: string, priority: int32) -> bool {
+        if (from == "" || event == "" || to == "") { return false; }
+        if (from != "*" && !self.HasState(from)) { return false; }
+        if (!self.HasState(to)) { return false; }
+        self.Transitions.Push(new TransitionDef { From: from, Event: event, To: to, Guard: guard, Action: action, Priority: priority });
+        return true;
+    }
+
+    pub fn SetGuard(name: string, value: bool) -> void {
+        var i: int32 = 0;
+        while (i < self.Guards.Len()) {
+            if (self.Guards.Get(i).Key == name) {
+                if (value) { self.Guards.Get(i).Value = "true"; } else { self.Guards.Get(i).Value = "false"; }
+                return;
+            }
+            i += 1;
+        }
+        var v: string = "false";
+        if (value) { v = "true"; }
+        self.Guards.Push(new KV { Key: name, Value: v });
+    }
+
+    fn GuardPasses(guard: string) -> bool {
+        if (guard == "") { return true; }
+        var i: int32 = 0;
+        while (i < self.Guards.Len()) {
+            if (self.Guards.Get(i).Key == guard) {
+                const v: string = self.Guards.Get(i).Value;
+                return v == "true" || v == "1";
+            }
+            i += 1;
+        }
+        return false;
+    }
+
+    pub fn Start(state: string) -> bool {
+        const idx: int32 = self.FindState(state);
+        if (idx < 0) { return false; }
+        self.Previous = "";
+        self.Current = state;
+        self.Log.Clear();
+        const s = self.States.Get(idx);
+        self.Log.Push("enter:" + s.Name);
+        if (s.OnEnter != "") { self.Log.Push("action:" + s.OnEnter); }
+        return true;
+    }
+
+    pub fn CanSend(event: string) -> bool {
+        return self.PickTransition(event) >= 0;
+    }
+
+    pub fn AvailableEvents(events: List<string>) -> List<string> {
+        const out: List<string> = List.New();
+        var i: int32 = 0;
+        while (i < events.Len()) {
+            if (self.CanSend(events.Get(i))) { out.Push(events.Get(i)); }
+            i += 1;
+        }
+        return out;
+    }
+
+    fn PickTransition(event: string) -> int32 {
+        if (self.Current == "" || event == "") { return -1; }
+        var best: int32 = -1;
+        var bestState: int32 = -1;
+        var bestEvent: int32 = -1;
+        var bestPriority: int32 = 0;
+        var i: int32 = 0;
+        while (i < self.Transitions.Len()) {
+            const t = self.Transitions.Get(i);
+            const stateOk: bool = t.From == self.Current || t.From == "*";
+            const eventOk: bool = t.Event == event || t.Event == "*";
+            if (stateOk && eventOk && self.GuardPasses(t.Guard)) {
+                var stateScore:int32=0;
+                var eventScore:int32=0;
+                if (t.From == self.Current) { stateScore=1; }
+                if (t.Event == event) { eventScore=1; }
+                if (best < 0 || stateScore > bestState || (stateScore == bestState && (eventScore > bestEvent || (eventScore == bestEvent && t.Priority > bestPriority)))) {
+                    best = i;bestState=stateScore;bestEvent=eventScore;bestPriority=t.Priority;
+                }
+            }
+            i += 1;
+        }
+        return best;
+    }
+
+    pub fn Send(event: string) -> bool {
+        const idx: int32 = self.PickTransition(event);
+        if (idx < 0) { return false; }
+        const t = self.Transitions.Get(idx);
+        const fromIdx: int32 = self.FindState(self.Current);
+        if (fromIdx >= 0) {
+            const old = self.States.Get(fromIdx);
+            self.Log.Push("exit:" + old.Name);
+            if (old.OnExit != "") { self.Log.Push("action:" + old.OnExit); }
+        }
+        if (t.Action != "") { self.Log.Push("action:" + t.Action); }
+        self.Previous = self.Current;
+        self.Current = t.To;
+        if (self.TransitionCount < 9223372036854775807) { self.TransitionCount += 1; }
+        const toIdx: int32 = self.FindState(t.To);
+        if (toIdx >= 0) {
+            const next = self.States.Get(toIdx);
+            self.Log.Push("enter:" + next.Name);
+            if (next.OnEnter != "") { self.Log.Push("action:" + next.OnEnter); }
+        }
+        return true;
+    }
+
+    pub fn LogText() -> string {
+        return self.Log.Join("|");
+    }
+}
+
+pub class KV {
+    Key: string;
+    Value: string;
+}
+
+pub fn New() -> Machine {
+    return new Machine {
+        States: List.New(), Transitions: List.New(), Guards: List.New(),
+        Current: "", Previous: "", TransitionCount: 0, Log: List.New()
+    };
+}
+
+
+
+
+
+
+
+// Adds a transition. From "*" matches any state; Event "*" matches any event.
+// Guard "" always passes; otherwise the guard value must be "true" or "1".
+
+
+
+
+
+
+
+
+
+
+
+
+// Exact-state match outranks wildcard state; higher priority wins; ties keep declaration order.
